@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SmartGoal — Calculadora Guiada de Objetivos</title>
+<style>
+  :root{
+    --bg1:#222327;
+    --bg2:#2f3135;
+    --card:#26272b;
+    --muted:#bfc3c7;
+    --accent:#00e676;
+    --glass: rgba(255,255,255,0.03);
+    --glass-2: rgba(255,255,255,0.02);
+  }
+  *{box-sizing:border-box;font-family:Inter, Poppins, system-ui, sans-serif}
+  html,body{height:100%;margin:0;background:linear-gradient(135deg,var(--bg1),var(--bg2));color:#e9eef0}
+  .wrap{max-width:1100px;margin:28px auto;padding:18px}
+  .app{
+    display:grid;
+    grid-template-columns: 420px 1fr;
+    gap:20px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.015));
+    padding:18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.6);
+  }
+  /* left: wizard */
+  .panel{padding:20px;background:linear-gradient(180deg,var(--card),#212225);border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+  h2{margin:0 0 12px 0;font-weight:600}
+  .step{margin-bottom:14px}
+  label{display:block;color:var(--muted);font-size:0.9rem;margin-bottom:6px}
+  input[type="number"], input[type="text"], select{
+    width:100%;padding:10px;border-radius:8px;border:none;background:#2f3135;color:#e9eef0;font-size:0.95rem
+  }
+  .row{display:flex;gap:10px}
+  .btn{display:inline-block;padding:10px 12px;border-radius:8px;background:linear-gradient(90deg,var(--accent),#00ff88);color:#000;font-weight:700;border:none;cursor:pointer;box-shadow:0 6px 18px rgba(0,230,118,0.12);transition:transform .15s}
+  .btn:hover{transform:translateY(-3px)}
+  .ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+  .preset{padding:10px;border-radius:10px;background:var(--glass);cursor:pointer;border:1px solid rgba(255,255,255,0.03);text-align:center}
+  .preset.active{border:1px solid rgba(0,255,136,0.9);box-shadow:0 6px 18px rgba(0,255,136,0.06)}
+  .strategy-list{display:flex;gap:8px;margin-bottom:10px}
+  .strategy{flex:1;padding:10px;border-radius:10px;text-align:center;background:var(--glass);cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+  .strategy.active{border:1px solid rgba(0,200,120,0.9);box-shadow:0 6px 18px rgba(0,200,120,0.05)}
+  .small{font-size:0.85rem;color:var(--muted)}
+  .checkbox{display:flex;align-items:center;gap:8px;cursor:pointer;margin:8px 0}
+  .progress-wrap{margin-top:12px;background:var(--glass-2);padding:8px;border-radius:10px}
+  .progress{height:12px;background: rgba(255,255,255,0.04);border-radius:10px;overflow:hidden}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#00ff88);width:0%;transform:scaleX(0);transform-origin:left;transition:width 1.2s cubic-bezier(.2,.9,.25,1)}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:rgba(255,255,255,0.03);padding:8px;border-radius:8px;font-size:0.9rem;border:1px solid rgba(255,255,255,0.02)}
+  /* right: results */
+  .results{padding:20px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+  .card{background:linear-gradient(180deg,#202124,#242628);border-radius:12px;padding:18px;border:1px solid rgba(255,255,255,0.03)}
+  .kpi{display:flex;gap:12px;flex-wrap:wrap}
+  .kpi .item{flex:1;min-width:160px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px}
+  .kpi .label{font-size:0.85rem;color:var(--muted)}
+  .kpi .value{font-size:1.2rem;font-weight:700;color:var(--accent);margin-top:6px}
+  canvas{width:100%;height:240px;border-radius:8px;background:linear-gradient(180deg,#171718,#111213);display:block}
+  .summary{font-size:0.95rem;color:#dfe6e9}
+  .explain{color:var(--muted);font-size:0.88rem;line-height:1.4}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .mini{font-size:0.86rem;color:var(--muted)}
+  footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--muted);font-size:0.85rem}
+  .animate-count{display:inline-block;min-width:90px;text-align:right}
+  .confetti{position:fixed;pointer-events:none;z-index:9999;left:0;right:0;top:0;bottom:0}
+  /* responsive */
+  @media(max-width:980px){
+    .app{grid-template-columns:1fr; padding:14px}
+    .panel{margin-bottom:10px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <div>
+      <h1 style="margin:0;font-size:1.4rem">SmartGoal — Simulação por Objetivo</h1>
+      <div style="color:var(--muted);font-size:0.9rem">Escolha uma meta, estratégia e veja cenários automáticos.</div>
+    </div>
+    <div>
+      <button class="btn ghost" id="exportCsv">Exportar CSV</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- LEFT: Wizard / Inputs -->
+    <div class="panel">
+      <div class="step">
+        <h2>1) Qual seu objetivo?</h2>
+        <div class="preset-grid" id="presets">
+          <div class="preset" data-value="100000">Chegar a R$ 100.000</div>
+          <div class="preset" data-value="200000">Chegar a R$ 200.000</div>
+          <div class="preset" data-value="500000">Chegar a R$ 500.000</div>
+          <div class="preset" id="customPreset">Personalizado</div>
+        </div>
+        <div id="customInputWrap" style="display:none;margin-top:8px">
+          <label>Valor alvo (R$)</label>
+          <input type="number" id="targetValue" placeholder="Ex: 150000" value="100000" />
+        </div>
+      </div>
+
+      <div class="step">
+        <h2>2) Escolha uma estratégia</h2>
+        <div class="strategy-list">
+          <div class="strategy" data-id="aggressive"><strong>Rápida</strong><div class="small">+retorno, +volatilidade</div></div>
+          <div class="strategy" data-id="balanced"><strong>Equilibrada</strong><div class="small">médio risco/retorno</div></div>
+          <div class="strategy" data-id="conservative"><strong>Segura</strong><div class="small">baixo risco, mais tempo</div></div>
+        </div>
+        <div class="meta">
+          <div class="chip small">Taxa estimada anual: <span id="estimatedRate" style="margin-left:6px;font-weight:700">—</span></div>
+          <div class="chip small">Sugestão prazo: <span id="suggestedYears" style="margin-left:6px;font-weight:700">—</span></div>
+          <div class="chip small">Meta renda passiva: <span id="suggestedYield" style="margin-left:6px;font-weight:700">—</span></div>
+        </div>
+      </div>
+
+      <div class="step">
+        <h2>3) Ajuste seus parâmetros</h2>
+        <label for="initial">Valor inicial (R$)</label>
+        <input id="initial" type="number" value="0" />
+
+        <div style="display:flex;gap:8px">
+          <div style="flex:1">
+            <label for="contribution">Aporte (valor)</label>
+            <input id="contribution" type="number" value="500" />
+          </div>
+          <div style="width:130px">
+            <label for="freq">Frequência</label>
+            <select id="freq">
+              <option value="mensal">Mensal</option>
+              <option value="anual">Anual</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div style="flex:1">
+            <label for="years">Prazo (anos) - opcional</label>
+            <input id="years" type="number" placeholder="Deixe em branco se quer saber tempo" />
+          </div>
+          <div style="width:110px">
+            <label for="yield">Yield anual (%)</label>
+            <input id="yield" type="number" value="6" />
+          </div>
+        </div>
+
+        <div style="margin-top:10px" class="checkbox" id="reinvestWrap">
+          <input id="reinvest" type="checkbox" checked />
+          <label for="reinvest" style="margin:0">Reinvestir dividendos (juros compostos)</label>
+        </div>
+
+        <div style="margin-top:8px" class="checkbox">
+          <input id="taxCheckbox" type="checkbox" />
+          <label for="taxCheckbox" style="margin:0">Aplicar imposto/retirada (%)</label>
+          <input id="taxPerc" type="number" value="0" style="width:80px;margin-left:8px" />
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn" id="runSim">Simular</button>
+          <button class="btn ghost" id="resetBtn">Reset</button>
+        </div>
+
+        <div class="progress-wrap" style="margin-top:12px">
+          <div class="small">Progresso da meta (simulação atual):</div>
+          <div class="progress" style="margin-top:8px">
+            <i id="progressBar"></i>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:6px">
+            <div class="small">0%</div>
+            <div class="small">100%</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="small explain">
+        Dica: escolha a estratégia "Rápida" para cenários com maior retorno estimado (e mais risco). A simulação considera
+        reinvestimento dos dividendos quando opção ligada.
+      </div>
+    </div>
+
+    <!-- RIGHT: Results / graph -->
+    <div class="results">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:0.95rem;color:var(--muted)">Objetivo</div>
+            <div style="font-weight:700;font-size:1.2rem" id="displayGoal">R$ 100.000</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:0.85rem;color:var(--muted)">Estratégia</div>
+            <div style="font-weight:700;color:#fff" id="displayStrategy">Equilibrada</div>
+            <div class="mini" id="displayRate">Estimativa anual: 6%</div>
+          </div>
+        </div>
+
+        <div style="height:14px"></div>
+
+        <div class="kpi" id="kpis">
+          <div class="item">
+            <div class="label">Total Investido</div>
+            <div class="value">R$ <span class="animate-count" id="k_totalInvest">0</span></div>
+          </div>
+          <div class="item">
+            <div class="label">Rendimentos Acumulados</div>
+            <div class="value">R$ <span class="animate-count" id="k_rendimento">0</span></div>
+          </div>
+          <div class="item">
+            <div class="label">Valor Final</div>
+            <div class="value">R$ <span class="animate-count" id="k_valorFinal">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:0.95rem;color:var(--muted)">Rendimento médio</div>
+            <div style="font-weight:700;font-size:1.1rem" id="avgYield">—</div>
+          </div>
+          <div>
+            <div style="font-size:0.95rem;color:var(--muted)">Renda passiva estimada</div>
+            <div style="font-weight:700;font-size:1.1rem" id="monthlyDiv">R$ 0 / mês</div>
+          </div>
+        </div>
+
+        <div style="height:12px"></div>
+
+        <canvas id="chart"></canvas>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+          <div style="flex:1">
+            <div style="font-weight:700">Resumo</div>
+            <div class="summary" id="textSummary">Preencha os dados e clique em Simular para ver o resumo.</div>
+          </div>
+          <div style="width:240px">
+            <div style="font-weight:700;margin-bottom:6px">Cenários sugeridos</div>
+            <div style="display:flex;flex-direction:column;gap:8px" id="scenariosBox">
+              <!-- dynamic -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <div class="small">Simulação baseada em juros compostos mensais. Não é aconselhamento financeiro.</div>
+        <div class="small">SmartGoal • Demo</div>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<!-- confetti container -->
+<div id="confetti" class="confetti"></div>
+
+<script>
+/* ======================
+   Helper math functions
+   ====================== */
+
+/*
+Future value of a series (periodic contribution)
+FV = PV*(1+r)^n + PMT * ( ( (1+r)^n - 1 ) / r )
+Where r = periodic rate (monthly), n = number of periods
+PMT must be in periodic terms: if contributions are annual but we use monthly r, convert accordingly.
+*/
+function fv_from_params(PV, PMT, r, n){
+  if (Math.abs(r) < 1e-12){
+    return PV + PMT * n;
+  }
+  return PV * Math.pow(1 + r, n) + PMT * ( (Math.pow(1 + r, n) - 1) / r );
+}
+
+/*
+Solve for n given FV, PV, PMT, r.
+When PMT != 0 and r != 0, formula:
+( PV * r + PMT ) * (1+r)^n = FV * r + PMT
+=> (1+r)^n = (FV*r + PMT) / (PV*r + PMT)
+n = ln(...) / ln(1+r)
+Edgecases handled when r=0 or PMT=0.
+*/
+function n_to_reach_FV(FV, PV, PMT, r){
+  if (Math.abs(r) < 1e-12){
+    if (PMT === 0){
+      if (PV >= FV) return 0;
+      return Infinity;
+    }
+    return Math.max(0, (FV - PV) / PMT);
+  }
+  const numerator = FV * r + PMT;
+  const denom = PV * r + PMT;
+  if (denom <= 0 || numerator <= 0) {
+    // fallback to iterative search
+    let v = PV;
+    let months = 0;
+    while (v < FV && months < 1000*12){
+      v = v * (1 + r) + PMT;
+      months++;
+    }
+    return months;
+  }
+  const ratio = numerator / denom;
+  const n = Math.log(ratio) / Math.log(1 + r);
+  return n;
+}
+
+/*
+Given FV target and n periods, solve PMT needed:
+PMT = (FV - PV*(1+r)^n) * r / ( (1+r)^n - 1 )
+*/
+function pmt_needed(FV, PV, r, n){
+  if (Math.abs(r) < 1e-12){
+    return (FV - PV) / n;
+  }
+  const pow = Math.pow(1 + r, n);
+  return (FV - PV * pow) * r / (pow - 1);
+}
+
+/* formatting */
+function fmt(num){ return Number(num).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function money(num){ return 'R$ ' + fmt(num); }
+
+/* Animate count up */
+function animateCount(id, from, to, dur=1000){
+  const el = document.getElementById(id);
+  let start = performance.now();
+  function step(now){
+    const t = Math.min(1, (now - start)/dur);
+    const ease = t<.5 ? 2*t*t : -1 + (4 - 2*t)*t; // smooth-ish
+    const val = from + (to - from) * ease;
+    el.textContent = fmt(val);
+    if (t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* confetti (simple) */
+function burstConfetti(){
+  const container = document.getElementById('confetti');
+  container.innerHTML = '';
+  for(let i=0;i<60;i++){
+    const el = document.createElement('div');
+    el.style.position='absolute';
+    el.style.width='8px';el.style.height='12px';
+    el.style.background=['#00ff88','#00e676','#8affc1','#c6ffea'][Math.floor(Math.random()*4)];
+    el.style.left= (50 + (Math.random()-0.5)*80) + '%';
+    el.style.top= (10 + Math.random()*20) + '%';
+    el.style.opacity=1;
+    el.style.transform = `translateY(0) rotate(${Math.random()*360}deg)`;
+    el.style.borderRadius='2px';
+    el.style.transition='transform 1.6s cubic-bezier(.2,.9,.2,1), opacity 1.6s linear';
+    container.appendChild(el);
+    setTimeout(()=> {
+      el.style.transform = `translateY(${200 + Math.random()*400}px) rotate(${Math.random()*720}deg) translateX(${(Math.random()-0.5)*200}px)`;
+      el.style.opacity=0;
+    }, 40 + Math.random()*200);
+  }
+  setTimeout(()=> container.innerHTML='',2000);
+}
+
+/* ======================
+   UI wiring and logic
+   ====================== */
+
+const presets = document.querySelectorAll('.preset');
+const customPreset = document.getElementById('customPreset');
+const customInputWrap = document.getElementById('customInputWrap');
+const targetValueEl = document.getElementById('targetValue');
+
+presets.forEach(p=>{
+  p.addEventListener('click', ()=>{
+    presets.forEach(x=>x.classList.remove('active'));
+    p.classList.add('active');
+    if (p===customPreset){
+      customInputWrap.style.display='block';
+    } else {
+      customInputWrap.style.display='none';
+      const val = Number(p.dataset.value);
+      targetValueEl.value = val;
+    }
+    updateDisplayGoal();
+  });
+});
+// default select first
+presets[0].classList.add('active');
+
+const strategies = document.querySelectorAll('.strategy');
+let strategyParams = {
+  aggressive: {rate:0.12, suggestedYears:6, yield:5.5},
+  balanced: {rate:0.08, suggestedYears:8, yield:6},
+  conservative:{rate:0.05, suggestedYears:12, yield:5}
+};
+let currentStrategy = 'balanced';
+strategies.forEach(s=>{
+  s.addEventListener('click', ()=>{
+    strategies.forEach(x=>x.classList.remove('active'));
+    s.classList.add('active');
+    currentStrategy = s.dataset.id;
+    applyStrategyDefaults();
+    updateDisplayGoal();
+  });
+});
+strategies[1].classList.add('active'); // balanced default
+
+function applyStrategyDefaults(){
+  const params = strategyParams[currentStrategy];
+  document.getElementById('yield').value = params.rate * 100; // show as %
+  document.getElementById('years').placeholder = `sugerido: ${params.suggestedYears} anos`;
+  document.getElementById('estimatedRate').textContent = (params.rate*100).toFixed(1) + '% a.a';
+  document.getElementById('suggestedYears').textContent = params.suggestedYears + ' anos';
+  document.getElementById('suggestedYield').textContent = params.yield + '% DY';
+  document.getElementById('displayStrategy').textContent = currentStrategy.charAt(0).toUpperCase() + currentStrategy.slice(1);
+  document.getElementById('displayRate').textContent = `Estimativa anual: ${(params.rate*100).toFixed(1)}%`;
+}
+applyStrategyDefaults();
+
+function updateDisplayGoal(){
+  const val = Number(targetValueEl.value || document.querySelector('.preset.active')?.dataset?.value || 100000);
+  document.getElementById('displayGoal').textContent = money(val);
+}
+
+/* run simulation */
+document.getElementById('runSim').addEventListener('click', runSimulation);
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+document.getElementById('exportCsv').addEventListener('click', exportCSV);
+
+function runSimulation(){
+  // read inputs
+  const PV = Number(document.getElementById('initial').value) || 0;
+  let contribution = Number(document.getElementById('contribution').value) || 0;
+  const freq = document.getElementById('freq').value; // mensal/anual
+  const yearsInput = Number(document.getElementById('years').value) || null;
+  let annualRate = Number(document.getElementById('yield').value) / 100;
+  const reinvest = document.getElementById('reinvest').checked;
+  const taxOnYield = (document.getElementById('taxCheckbox').checked) ? (Number(document.getElementById('taxPerc').value) / 100) : 0;
+  const target = Number(targetValueEl.value) || Number(document.querySelector('.preset.active')?.dataset?.value) || 100000;
+
+  // normalize contribution to monthly terms
+  let PMT_month = contribution;
+  if (freq === 'anual') PMT_month = contribution / 12;
+
+  // monthly rate
+  const r_month = Math.pow(1 + annualRate, 1/12) - 1;
+
+  // If user provided years, compute required PMT or final FV
+  let months = null;
+  if (yearsInput){
+    months = Math.round(yearsInput * 12);
+    // compute future value with given PMT_month
+    const FV = fv_from_params(PV, PMT_month, r_month, months);
+    // compute PMT needed (if current PMT not enough)
+    const PMT_needed = pmt_needed(target, PV, r_month, months);
+    showResults({PV, PMT_month, r_month, months, FV, target, PMT_needed, reinvest, taxOnYield, annualRate, freq});
+  } else {
+    // compute time to reach target with current PMT
+    const n = n_to_reach_FV(target, PV, PMT_month, r_month);
+    if (!isFinite(n) || n<0){
+      alert('Com os parâmetros atuais não é possível alcançar a meta (tente aumentar aporte ou taxa).');
+      return;
+    }
+    const monthsNeeded = Math.ceil(n);
+    const FV_at_needed = fv_from_params(PV, PMT_month, r_month, monthsNeeded);
+    showResults({PV, PMT_month, r_month, months: monthsNeeded, FV: FV_at_needed, target, PMT_needed: null, reinvest, taxOnYield, annualRate, freq});
+  }
+}
+
+/* show results and chart */
+let lastSimulation = null;
+function showResults(data){
+  lastSimulation = data;
+  const {PV, PMT_month, r_month, months, FV, target, PMT_needed, reinvest, taxOnYield, annualRate, freq} = data;
+  // totals
+  const totalInvested = PV + PMT_month * months;
+  const rendimento = FV - totalInvested;
+  // apply tax or withdrawal percent on rendimento if set (simple)
+  const rendimento_liquido = rendimento * (1 - (taxOnYield || 0));
+  const valorFinalLiquido = totalInvested + rendimento_liquido;
+  // monthly dividend estimate: use provided 'yield' as dividend yield if reinvest OFF? We'll estimate monthly dividend at the end using "dividend yield" (user's annual yield entered)
+  const estimatedAnnualYield = annualRate; // as input
+  const monthlyDividends = valorFinalLiquido * (estimatedAnnualYield * 0.01 ? estimatedAnnualYield / 12 : 0); // careful: annualRate already fraction
+  // Average returns
+  const rendimentoMensalMedio = rendimento / months;
+  const rendimentoAnualMedio = rendimento / (months / 12);
+
+  // animate KPIs
+  animateCount('k_totalInvest', 0, totalInvested, 900);
+  animateCount('k_rendimento', 0, rendimento_liquido, 900);
+  animateCount('k_valorFinal', 0, valorFinalLiquido, 900);
+
+  document.getElementById('avgYield').textContent = `${(annualRate*100).toFixed(2)}% a.a (estim.)`;
+  document.getElementById('monthlyDiv').textContent = money(valorFinalLiquido * (annualRate / 12));
+  updateProgress(totalInvested, target);
+
+  // text summary
+  const years = (months/12).toFixed(1);
+  let summary = `Com aporte de ${money(PMT_month)} ${freq==='mensal'?'por mês':'por ano'} durante ${years} anos (início R$ ${fmt(PV)}),`;
+  summary += ` assumindo ${ (annualRate*100).toFixed(2) }% a.a., você terá aproximadamente ${money(FV)} (bruto). `;
+  if (taxOnYield>0){
+    summary += `Após aplicação de ${ (taxOnYield*100).toFixed(1) }% sobre os rendimentos, o valor líquido fica ${money(valorFinalLiquido)}. `;
+  }
+  summary += `Rendimento médio mensal aproximado: ${money(rendimentoMensalMedio)}. Estimativa de dividendos mensais no final: ${money(valorFinalLiquido * (annualRate/12))}.`;
+
+  if (PMT_needed !== null){
+    summary += `\n\nPara atingir R$ ${fmt(target)} em ${Math.round(months/12)} anos, você precisaria investir cerca de ${money(PMT_needed)} por mês (se aporte anual troque a frequência).`;
+  } else {
+    summary += `\n\nTempo estimado para alcançar R$ ${fmt(target)} com o aporte atual: ${Math.ceil(months/12)} anos e ${months%12} meses.`;
+    if (months > 100*12) summary += ' (prazo muito longo — considere aumentar aporte ou taxa)';
+  }
+
+  document.getElementById('textSummary').textContent = summary;
+
+  // scenarios: show shorter time (increase aporte) or more saving (lower aporte)
+  renderScenarios(PV, PMT_month, r_month, months, target);
+
+  // draw chart (yearly points)
+  drawChart(PV, PMT_month, r_month, months);
+
+  // celebration if target reached within reasonable time
+  if (FV >= target && months <= 20*12){
+    burstConfetti();
+  }
+}
+
+/* update progress bar percent (current invested vs target) - based on final FV scaled to target */
+function updateProgress(totalInvested, target){
+  const percent = Math.min(100, Math.round((totalInvested / target) * 100));
+  const bar = document.getElementById('progressBar');
+  bar.style.width = percent + '%';
+}
+
+/* draw basic chart on canvas year by year */
+function drawChart(PV, PMT_month, r_month, months){
+  const canvas = document.getElementById('chart');
+  // set size to device pixels for clarity
+  const DPR = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * DPR;
+  canvas.height = canvas.clientHeight * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+  // compute yearly points
+  const years = Math.ceil(months/12);
+  const points = [];
+  for(let y=1;y<=years;y++){
+    const n = y*12;
+    const val = fv_from_params(PV, PMT_month, r_month, Math.min(n, months));
+    points.push({y, val});
+  }
+  // background
+  ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+  const padding = 28;
+  // find max
+  const maxVal = Math.max(...points.map(p=>p.val))*1.05 || 1;
+  // axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padding, padding);
+  ctx.lineTo(padding, H - padding);
+  ctx.lineTo(W - padding, H - padding);
+  ctx.stroke();
+  // gradient fill under line
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, 'rgba(0,230,118,0.18)');
+  grad.addColorStop(1, 'rgba(0,230,118,0.02)');
+  // line
+  ctx.beginPath();
+  points.forEach((pt, idx)=>{
+    const x = padding + ( (W - 2*padding) * (idx / (points.length-1||1)) );
+    const y = H - padding - ( (H - 2*padding) * (pt.val / maxVal) );
+    if (idx===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#00ff88';
+  ctx.stroke();
+  // fill
+  ctx.lineTo(W - padding, H - padding);
+  ctx.lineTo(padding, H - padding);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // dots and year labels
+  ctx.fillStyle = '#dfe6e9';
+  ctx.font = '12px Inter';
+  ctx.textAlign = 'center';
+  points.forEach((pt, idx)=>{
+    const x = padding + ( (W - 2*padding) * (idx / (points.length-1||1)) );
+    const y = H - padding - ( (H - 2*padding) * (pt.val / maxVal) );
+    ctx.beginPath();
+    ctx.arc(x, y, 3.2, 0, Math.PI*2);
+    ctx.fillStyle = '#00e676';
+    ctx.fill();
+    ctx.fillStyle = '#cfeee0';
+    ctx.fillText(pt.y + 'a', x, H - padding + 16);
+  });
+}
+
+/* generate small scenarios: less time (more aporte), more economia (lower aporte & longer time) */
+function renderScenarios(PV, PMT_month, r_month, monthsCurrent, target){
+  const box = document.getElementById('scenariosBox');
+  box.innerHTML = '';
+  // scenario A: reach target 25% faster -> compute PMT needed for months*0.75
+  const monthsFaster = Math.max(6, Math.round(monthsCurrent * 0.75));
+  const pmtForFaster = pmt_needed(target, PV, r_month, monthsFaster);
+  // scenario B: keep same aporte but increase years by 25% (more economia) -> compute final value
+  const monthsSlower = Math.round(monthsCurrent * 1.25);
+  const fvSlower = fv_from_params(PV, PMT_month, r_month, monthsSlower);
+  // scenario C: aggressive (higher rate) same time -> compute FV with +50% rate (approx)
+  const increasedAnnual = (Math.pow(1 + r_month,12) -1) * 1.5 + 1; // not perfect, but illustration
+  const aggressiveAnnual = ((1 + r_month)**12 - 1) * 1.5 + (1 - 1); // placeholder
+  // simpler: compute with +50% of annualRate expressed monthly
+  const annualRate = Math.pow(1 + r_month, 12) - 1;
+  const altAnnual = annualRate * 1.5;
+  const altMonthly = Math.pow(1 + altAnnual, 1/12) - 1;
+  const fvAggressive = fv_from_params(PV, PMT_month, altMonthly, monthsCurrent);
+
+  const scA = document.createElement('div'); scA.className='chip'; scA.innerHTML = `<strong>Mais rápido</strong><div class="small">Chegar em ~${Math.round(monthsFaster/12)} anos com aporte de ${money(Math.max(0,pmtForFaster))}/mês</div>`;
+  const scB = document.createElement('div'); scB.className='chip'; scB.innerHTML = `<strong>Mais economia</strong><div class="small">Com mesmo aporte, em ${Math.round(monthsSlower/12)} anos teria ${money(fvSlower)}</div>`;
+  const scC = document.createElement('div'); scC.className='chip'; scC.innerHTML = `<strong>Taxa maior (simulação)</strong><div class="small">Com +50% de retorno esperado, final ~ ${money(fvAggressive)}</div>`;
+  box.appendChild(scA); box.appendChild(scB); box.appendChild(scC);
+}
+
+/* Reset */
+function resetAll(){
+  document.getElementById('initial').value = 0;
+  document.getElementById('contribution').value = 500;
+  document.getElementById('freq').value = 'mensal';
+  document.getElementById('years').value = '';
+  document.getElementById('yield').value = 6;
+  document.getElementById('reinvest').checked = true;
+  document.getElementById('taxCheckbox').checked = false;
+  document.getElementById('taxPerc').value = 0;
+  // reset UI
+  applyStrategyDefaults();
+  updateDisplayGoal();
+  document.getElementById('textSummary').textContent = 'Preencha os dados e clique em Simular para ver o resumo.';
+  animateCount('k_totalInvest', 0, 0, 300);
+  animateCount('k_rendimento', 0, 0, 300);
+  animateCount('k_valorFinal', 0, 0, 300);
+  document.getElementById('monthlyDiv').textContent = 'R$ 0 / mês';
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('scenariosBox').innerHTML = '';
+  const ctx = document.getElementById('chart').getContext('2d');
+  ctx.clearRect(0,0,document.getElementById('chart').clientWidth,document.getElementById('chart').clientHeight);
+}
+
+/* simple CSV export of lastSimulation year-by-year */
+function exportCSV(){
+  if (!lastSimulation){ alert('Faça uma simulação primeiro.'); return; }
+  const {PV, PMT_month, r_month, months} = lastSimulation;
+  let csv = 'ano,valor\n';
+  for(let y=1;y<=Math.ceil(months/12);y++){
+    const n = Math.min(y*12, months);
+    const val = fv_from_params(PV, PMT_month, r_month, n);
+    csv += `${y},${val.toFixed(2)}\n`;
+  }
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'simulacao_smartgoal.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* initial display */
+updateDisplayGoal();
+</script>
+</body>
+</html>
